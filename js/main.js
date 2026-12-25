@@ -159,6 +159,7 @@ function push(H) {
 }
 function greet(H, ch) {
   ch.seen = Date.now();
+  setTimeout(() => { if (!ch.asked) ch.close(); }, 20000);
   ch.onmessage = m => {
     ch.seen = Date.now();
     if (!m || typeof m !== 'object') return;

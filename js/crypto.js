@@ -7,7 +7,7 @@
 //     ECDH sonucu + ortak sırdan gelir: şifreyi bilmeyen araya giremez, şifre sonradan
 //     sızsa bile eski oyunların kaydı açılamaz.
 //  5. Mesajlar AES-256-GCM. Her yön için ayrı anahtar, sıra numarası nonce'un içinde:
-//     değiştirilen, tekrar gönderilen veya sırası bozulan mesaj reddedilir.
+//     değiştirilen veya tekrar gönderilen mesaj reddedilir.
 
 const te = new TextEncoder(), td = new TextDecoder();
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // I, O, 0, 1 yok: karışmasın
@@ -97,13 +97,18 @@ class Session {
     // Kelimenin uzunluğu paket boyundan anlaşılmasın diye 256'nın katına tamamla (JSON boşluğu yok sayar).
     const padded = new Uint8Array(Math.ceil((body.length + 1) / PAD) * PAD).fill(32);
     padded.set(body);
-    return new Uint8Array(await crypto.subtle.encrypt(
+    const ct = new Uint8Array(await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: this.iv(n), additionalData: this.sl }, this.sk, padded));
+    const no = new Uint8Array(4);
+    new DataView(no.buffer).setUint32(0, n);
+    return concat(no, ct);
   }
   async open(bytes) {
-    const n = this.rn;
+    if (bytes.length < 20) throw new Error('short frame');
+    const n = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0);
+    if (n < this.rn) throw new Error('replay'); // görülmüş veya geride kalmış paket
     const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: this.iv(n), additionalData: this.rl }, this.rk, bytes);
+      { name: 'AES-GCM', iv: this.iv(n), additionalData: this.rl }, this.rk, bytes.subarray(4));
     this.rn = n + 1;
     return JSON.parse(td.decode(plain));
   }

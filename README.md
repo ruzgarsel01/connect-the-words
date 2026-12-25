@@ -1,6 +1,6 @@
 # Connect the Words
 
-Arkadaşlarla tarayıcıdan oynanan kelime oyunu. Kurulum yok, sunucu yok: oyun oyuncuların tarayıcıları arasında döner.
+Arkadaşlarla tarayıcıdan oynanan kelime oyunu. Kurulum yok: oyun oyuncuların tarayıcıları arasında döner.
 
 **Oyna:** https://ruzgarsel01.github.io/connect-the-words/
 
@@ -27,6 +27,7 @@ Hepsi İngilizce veya Türkçe oynanır. Sözlüklerde argo ve küfür de var. 1
 
 - Şifreleme koddadır ama gizli olan kod değil oda şifresidir. Kodun açık olması güvenliği bozmaz.
 - Tarayıcıları tanıştırmak için ücretsiz PeerJS sunucusu kullanılır. Kimin ne zaman bağlandığını görebilir, şifreyi ve oyunu göremez.
+- Ağ doğrudan bağlantıya izin vermezse (mobil internet, okul ağı) mesajlar herkese açık iki MQTT sunucusundan (EMQX, HiveMQ) geçer. Sunucular yalnızca şifreli paket görür.
 - Doğrudan bağlantıda oyuncular birbirinin IP adresini görebilir. Linki tanıdıklarına at.
 - Hakem oda sahibinin tarayıcısıdır. Oda sahibi sayfayı kapatırsa oda da kapanır.
 
