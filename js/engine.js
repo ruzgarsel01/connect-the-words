@@ -11,8 +11,8 @@ const REVEAL_MS = 10000;
 const GROUP_MS = 180000, WHEEL_MS = 90000, ROUNDS = 3, MISTAKES = 4;
 
 export class Game {
-  constructor({ rand = Math.random, now = Date.now, onChange = () => {}, onTell = () => {} } = {}) {
-    Object.assign(this, { rand, now, onChange, onTell });
+  constructor({ rand = Math.random, now = Date.now, onChange = () => {}, onTell = () => {}, onLearn = () => {} } = {}) {
+    Object.assign(this, { rand, now, onChange, onTell, onLearn });
     this.players = [];
     this.phase = 'lobi';
     this.settings = { mode: 'zincir', lang: 'en', sec: 20, lives: 3 };
@@ -138,7 +138,7 @@ export class Game {
   }
   giveTurn(id) {
     const g = this.g;
-    g.step = 'yaz'; g.turn = id; g.pending = null;
+    g.step = 'yaz'; g.turn = id; g.pending = null; g.asked = null; g.unknown = false;
     g.total = Math.min(this.turnMs(), this.get(id).here ? Infinity : GONE_MS);
     g.deadline = this.now() + g.total;
   }
@@ -164,9 +164,14 @@ export class Game {
       if (w[0] !== ch) return no(`${ch.toLocaleUpperCase(lang)} ile başlamalı`);
     }
     if (g.used.has(w)) return no('Bu kelime kullanıldı');
-    if (!this.dict.words.has(w)) return no('Sözlükte yok');
-    if (this.settings.mode === 'cagrisim' && this.voters(p.id).length) {
-      Object.assign(g, { step: 'oyla', pending: w, votes: {}, total: VOTE_MS, deadline: this.now() + VOTE_MS });
+    const known = this.dict.has(w), judges = this.voters(p.id).length > 0;
+    // Sözlükte olmayan kelime: aynı kelimeyi ikinci kez gönderen onu oylamaya sunar.
+    if (!known && !(judges && g.asked === w)) {
+      g.asked = w;
+      return no(judges ? 'Sözlükte yok. Tekrar gönderirsen oylanır, reddedilirse can gider' : 'Sözlükte yok');
+    }
+    if (!known || (this.settings.mode === 'cagrisim' && judges)) {
+      Object.assign(g, { step: 'oyla', pending: w, unknown: !known, votes: {}, total: VOTE_MS, deadline: this.now() + VOTE_MS });
     } else this.accept(p, w);
     this.onChange();
   }
@@ -189,7 +194,10 @@ export class Game {
     const g = this.g, v = Object.values(g.votes);
     const no = v.filter(x => !x).length;
     if (no > v.length - no) this.loseLife(g.turn, 'oy', g.pending);
-    else this.accept(this.get(g.turn), g.pending);
+    else {
+      if (g.unknown) { this.dict.learn(g.pending); this.onLearn(this.settings.lang, g.pending); }
+      this.accept(this.get(g.turn), g.pending);
+    }
   }
 
   /* ---------- turlu oyunlar: grupla ve harf çemberi ---------- */
@@ -281,7 +289,7 @@ export class Game {
     if (!w || w.length < MIN_LEN) return no(`En az ${MIN_LEN} harf olmalı`);
     if (!fits(w, g.letters)) return no('Bu harflerle yazılmaz');
     if (g.foundSet.has(w)) return no(`${this.get(g.found.find(f => f.w === w).by)?.name || 'Biri'} buldu bile`);
-    if (!this.dict.words.has(w)) return no('Sözlükte yok');
+    if (!this.dict.has(w)) return no('Sözlükte yok');
     const pts = w.length === 7 ? 17 : w.length;
     g.foundSet.add(w); g.found.push({ w, by: p.id }); p.score += pts;
     this.onTell(p.id, { t: 'tamam', msg: `+${pts}` });
@@ -302,7 +310,7 @@ export class Game {
     if (this.isTurnGame()) {
       v.chain = g.chain.slice(-12); v.count = g.chain.length - 1; v.turn = g.turn;
       if (s.mode === 'zincir') v.need = this.needLetter();
-      if (g.step === 'oyla') { v.pending = g.pending; v.votes = Object.keys(g.votes); v.myVote = g.votes[id]; }
+      if (g.step === 'oyla') { v.pending = g.pending; v.unknown = g.unknown; v.votes = Object.keys(g.votes); v.myVote = g.votes[id]; }
       if (this.phase === 'bitti') {
         const mine = g.chain.filter(c => c.by);
         v.longest = mine.reduce((a, c) => (!a || c.w.length > a.w.length ? c : a), null);

@@ -1,15 +1,26 @@
 import { newSecret, prettySecret, readSecret, roomKeys, randomHex } from './crypto.js';
 import { hostRoom, joinRoom } from './net.js';
-import { loadDict, clean, upper } from './dict.js';
+import { loadDict, clean, typed, upper } from './dict.js';
 import { Game } from './engine.js';
 import { h, svg, icon, ICONS, toast, sound, ChainBoard } from './ui.js';
 
 const app = document.getElementById('app');
 const MODES = {
-  zincir: ['Son harften zincir', 'Öncekinin son harfiyle başlayan bir kelime yaz, süreyi kaçırma.'],
-  cagrisim: ['Çağrışım zinciri', 'Önceki kelimeyle bağlantılı bir şey yaz, diğerleri oylasın.'],
-  grupla: ['16 kelimeyi grupla', 'Ortak noktası olan dörtlüleri herkesten önce bul.'],
-  cember: ['Harfleri birleştir', '7 harften kelime çıkar, puanı ilk bulan alır.'],
+  zincir: ['Kelime zinciri', 'Önceki kelimenin son harfiyle başlayan bir kelime yaz.'],
+  cagrisim: ['Çağrışım', 'Önceki kelimenin aklına getirdiği şeyi yaz.'],
+  grupla: ['Dörtlü gruplar', '16 kelimeden birbiriyle ilgili dörtlüleri bul.'],
+  cember: ['Harf çemberi', '7 harfi birleştirip kelime çıkar.'],
+};
+// Açılışta seçilen oyunun anlatımı. Örnekler seçilen dile göre değişir.
+const RULES = {
+  zincir: [['Sırayla yazılır, süren biterse bir can kaybedersin.', 'Aynı kelime iki kez kullanılamaz.', 'Uzun kelime daha çok puan getirir. Son kalan kazanır.'],
+    { en: ['apple', 'elephant', 'tiger'], tr: ['masa', 'araba', 'ayakkabı'] }],
+  cagrisim: [['Sırayla yazılır, süren biterse bir can kaybedersin.', 'Bağlantı kurulmuyorsa diğerleri kelimeni reddedebilir.', 'Son kalan kazanır.'],
+    { en: ['beach', 'sand', 'castle'], tr: ['deniz', 'kum', 'kale'] }],
+  grupla: [['Herkes aynı bulmacayı aynı anda çözer.', 'Dört yanlış hakkın var.', 'Üç bulmaca oynanır, erken bitiren ek puan alır.'],
+    { en: ['fork', 'spoon', 'knife', 'pan'], tr: ['çatal', 'kaşık', 'bıçak', 'tava'] }],
+  cember: [['Herkes aynı harflerle aynı anda oynar.', 'Bir kelimenin puanını ilk bulan alır.', 'Üç tur, her tur 90 saniye. Yedi harfin hepsini kullanan ek puan alır.'],
+    { en: ['later', 'alert', 'rate'], tr: ['kitap', 'takip', 'pati'] }],
 };
 const LANGS = { en: 'İngilizce', tr: 'Türkçe' };
 const turnGame = m => m === 'zincir' || m === 'cagrisim';
@@ -41,23 +52,27 @@ addEventListener('keydown', () => sound.wake());
 /* ---------- giriş ---------- */
 function show(...els) { game?.destroy?.(); game = null; app.replaceChildren(...els); }
 
-function demoBoard() {
-  const box = h('div', { class: 'show', 'aria-hidden': 'true' });
-  requestAnimationFrame(() => {
-    const b = new ChainBoard(box, true);
-    const words = ['OYUN', 'NEHİR', 'RÜZGAR', 'ROKET', 'TİLKİ'];
-    b.draw(words.map((w, i) => ({ letters: [...w], cls: `c${[1, 0, 2, 3, 5][i]}` })), 0, false);
-    b.cam.querySelectorAll('.old').forEach(e => e.classList.remove('old'));
-    const look = () => {
-      const W = box.clientWidth, H = box.clientHeight, t = parseFloat(getComputedStyle(box).getPropertyValue('--t'));
-      // Zincir 13 x 13 taşlık bir merdiven
-      const s = W > H * 1.6 ? 1 : Math.min(W / (15 * t), H / (15 * t));
-      const cx = 6.500 * t, cy = (W > H * 1.6 ? 4.500 : 6) * t;
-      b.cam.style.transform = `translate(${W / 2 - cx * s}px,${H / 2 - cy * s}px) scale(${s})`;
-    };
-    b.look = look; look();
-  });
-  return box;
+// Oyunun adı, taşlarla: CONNECT ile WORDS "O"da, CONNECT ile THE "T"de kesişir.
+function logo() {
+  const cells = [...'CONNECT'].map((c, i) => [c, i + 1, 2, 2]);
+  [...'WORDS'].forEach((c, i) => { if (i !== 1) cells.push([c, 2, i + 1, 0]); });
+  [...'THE'].forEach((c, i) => { if (i) cells.push([c, 7, i + 2, 1]); });
+  return h('div', { class: 'logo', role: 'img', 'aria-label': 'Connect the Words' }, cells.map(([c, x, y, color]) => {
+    const t = h('span', { class: `tile c${color}` }, c);
+    t.style.gridColumn = x; t.style.gridRow = y;
+    return t;
+  }));
+}
+function side(cur) {
+  const how = h('div', { class: 'how' });
+  const draw = () => {
+    if (!cur) return;
+    const [rules, ex] = RULES[cur.mode];
+    how.replaceChildren(h('h2', {}, MODES[cur.mode][0]), h('ul', {}, rules.map(t => h('li', {}, t))),
+      h('p', { class: 'ex' }, 'Örnek ', ex[cur.lang].map((w, i) => h('span', { class: `name c${[2, 0, 1, 5][i]}` }, w))));
+  };
+  draw();
+  return { el: h('aside', { class: 'show' }, logo(), cur && how), draw };
 }
 const radios = (name, options, value, onpick) => h('div', { class: 'seg' }, Object.entries(options).map(([v, label]) =>
   h('label', {}, h('input', { type: 'radio', name, value: v, checked: String(value) === v, onchange: () => onpick(v) }), h('span', {}, label))));
@@ -78,7 +93,7 @@ function settingsForm(cur, onpick) {
   ];
 }
 const nameField = () => h('div', { class: 'field' }, h('label', { htmlFor: 'ad' }, 'Adın'),
-  h('input', { id: 'ad', class: 'text', maxLength: 16, value: myName, autocomplete: 'off', placeholder: 'Masada görünecek ad' }));
+  h('input', { id: 'ad', class: 'text', maxLength: 16, value: myName, autocomplete: 'off', placeholder: 'Arkadaşların seni bu adla görecek' }));
 function takeName(form) {
   const v = form.querySelector('#ad').value.trim();
   if (!v) { form.querySelector('#ad').focus(); toast('Önce adını yaz'); return false; }
@@ -88,45 +103,48 @@ function takeName(form) {
 function home(error) {
   document.title = 'Connect the Words';
   const cur = { ...prefs };
-  const code = h('input', { class: 'text', placeholder: 'Davet linki veya oda şifresi', autocomplete: 'off', 'aria-label': 'Davet linki veya oda şifresi' });
+  const code = h('input', { class: 'text', placeholder: 'Linki veya oda şifresini yapıştır', autocomplete: 'off', 'aria-label': 'Davet linki veya oda şifresi' });
+  const right = side(cur);
   const form = h('div', { class: 'form' },
-    h('h1', {}, 'Connect the Words'),
-    h('p', { class: 'lead' }, 'Oyunu seç, odanı kur, linki arkadaşlarına at.'),
+    h('h1', {}, 'Oda kur'),
+    h('p', { class: 'lead' }, 'Oyunu seç, odayı aç, çıkan linki arkadaşlarına gönder.'),
     error && h('p', { class: 'err', role: 'alert' }, error),
-    ...settingsForm(cur, c => { Object.assign(prefs, c); store.set(localStorage, 'ctw-secim', prefs); }),
+    ...settingsForm(cur, c => { Object.assign(prefs, c); store.set(localStorage, 'ctw-secim', prefs); right.draw(); }),
     nameField(),
-    h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => takeName(form) && openRoom(cur) }, 'Oda kur')),
+    h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => takeName(form) && openRoom(cur) }, 'Odayı aç')),
     h('form', { class: 'other', onsubmit: e => {
       e.preventDefault();
       const s = readSecret(code.value);
       if (!s) return toast('Bu bir oda şifresi değil. 24 karakter olmalı.');
       joinScreen(s);
-    } }, h('div', { class: 'field' }, h('label', {}, 'Davet mi aldın?'), h('div', { class: 'inline' }, code, h('button', { class: 'btn' }, 'Devam')))),
+    } }, h('div', { class: 'field' }, h('label', {}, 'Arkadaşın link mi attı?'), h('div', { class: 'inline' }, code, h('button', { class: 'btn' }, 'Katıl')))),
   );
-  show(h('main', { class: 'home' }, form, demoBoard()));
+  show(h('main', { class: 'home' }, right.el, form));
 }
 
 function joinScreen(secret, error) {
   const form = h('form', { class: 'form', onsubmit: e => { e.preventDefault(); if (takeName(form)) enter(secret); } },
-    h('h1', {}, 'Masaya davetlisin'),
-    h('p', { class: 'lead' }, 'Adını yaz, oda sahibi seni içeri alsın.'),
+    h('h1', {}, 'Odaya davetlisin'),
+    h('p', { class: 'lead' }, 'Adını yaz ve gir. Oda sahibi onaylayınca oyuna katılırsın.'),
     error && h('p', { class: 'err', role: 'alert' }, error),
     nameField(),
     h('div', { class: 'go' }, h('button', { class: 'btn main' }, 'Odaya gir'),
-      h('button', { class: 'link', type: 'button', onclick: () => { leave(); home(); } }, 'Kendi odamı kurayım')));
-  show(h('main', { class: 'home' }, form, demoBoard()));
+      h('button', { class: 'link', type: 'button', onclick: () => { leave(); home(); } }, 'Kendi odamı kuracağım')));
+  show(h('main', { class: 'home' }, side(null).el, form));
+  form.querySelector('#ad').focus();
 }
 const waiting = (title, note, ...btn) => show(h('main', { class: 'center' }, h('h2', {}, title), note && h('p', { class: 'note' }, note), ...btn));
 
 /* ---------- oda sahibi ---------- */
 async function openRoom(settings) {
-  waiting('Oda kuruluyor', 'Şifre üretiliyor, sözlük iniyor.');
+  waiting('Oda hazırlanıyor', 'Şifre üretiliyor, kelimeler yükleniyor.');
   const secret = newSecret();
   try {
     const [keys] = await Promise.all([roomKeys(secret), loadDict(settings.lang)]);
     const H = host = { secret, asks: [], links: new Map(), tokens: new Map(), locked: false };
     H.peer = await hostRoom(keys, ch => greet(H, ch));
-    H.game = new Game({ onChange: () => push(H), onTell: (id, m) => (id === 'ev' ? receive(m) : H.links.get(id)?.send(m)) });
+    H.game = new Game({ onChange: () => push(H), onTell: (id, m) => (id === 'ev' ? receive(m) : H.links.get(id)?.send(m)),
+      onLearn: (lang, w) => { const k = 'ctw-ek-' + lang; store.set(localStorage, k, [...new Set([...(store.get(localStorage, k) || []), w])].slice(-2000)); } });
     H.game.configure(settings);
     role = 'host';
     act = m => H.game.act('ev', m);
@@ -234,9 +252,15 @@ function closeHost() {
   const p = host.peer; setTimeout(() => p?.destroy(), 900);
   host = null; removeEventListener('beforeunload', guard);
 }
+// Sözlük + bu tarayıcıda daha önce oylanıp kabul edilen kelimeler
+async function gameDict(lang) {
+  const d = await loadDict(lang);
+  for (const w of store.get(localStorage, 'ctw-ek-' + lang) || []) if (clean(w, lang) === w) d.learn(w);
+  return d;
+}
 async function startGame() {
   const H = host, lang = H.game.settings.lang;
-  try { const d = await loadDict(lang); if (H === host) H.game.start(d); } catch { toast('Sözlük inmedi. İnternetini kontrol et.'); }
+  try { const d = await gameDict(lang); if (H === host) H.game.start(d); } catch { toast('Sözlük inmedi. İnternetini kontrol et.'); }
 }
 
 /* ---------- misafir ---------- */
@@ -247,7 +271,7 @@ const REFUSED = {
 async function enter(secret, again) {
   const G = guest = { secret, token: again?.token || randomHex(16), tries: again?.tries || 0, inside: again?.inside };
   store.set(sessionStorage, 'ctw-oda', { secret, token: G.token });
-  if (!again) waiting('Odaya bağlanılıyor', 'Şifre çözülüyor.');
+  if (!again) waiting('Odaya bağlanıyorsun', 'Birkaç saniye sürebilir.');
   try {
     G.keys = again?.keys || await roomKeys(secret);
     const { ch, peer } = await joinRoom(G.keys);
@@ -257,7 +281,7 @@ async function enter(secret, again) {
     act = m => ch.send({ t: 'oyun', m });
     ch.onmessage = m => {
       ch.seen = Date.now();
-      if (m.t === 'bekle') waiting('Kapıdasın', 'Oda sahibi seni içeri alınca oyun açılacak.', h('button', { class: 'btn', onclick: () => { leave(); home(); } }, 'Vazgeç'));
+      if (m.t === 'bekle') waiting('Onay bekleniyor', 'Oda sahibi seni içeri alınca burası kendiliğinden açılır.', h('button', { class: 'btn', onclick: () => { leave(); home(); } }, 'Vazgeç'));
       else if (m.t === 'ret') { leave(); m.why === 'kilitli' ? joinScreen(secret, REFUSED.kilitli) : home(REFUSED[m.why] || 'Odaya girilemedi.'); }
       else if (m.t !== 'p') { if (m.t === 'durum') { G.inside = true; G.tries = 0; } receive(m); }
     };
@@ -435,14 +459,19 @@ function chainGame(G) {
   input.setAttribute('autocorrect', 'off'); input.setAttribute('spellcheck', 'false');
   const slot = h('div', { class: 'slot' }, tiles, input);
   const form = h('form', { class: 'in', onsubmit: e => { e.preventDefault(); send(); } }, G.secs, slot, h('button', { class: 'btn main', onpointerdown: e => e.preventDefault() }, 'Koy'));
-  const vote = h('div', { class: 'vote' });
-  const rackIn = h('div', {}, form); G.rack.append(rackIn);
+  const vote = h('div', { class: 'vote', hidden: true });
+  const rackIn = h('div', { class: 'rackin' }, form, vote); G.rack.append(rackIn);
+  const fine = matchMedia('(pointer:fine)').matches;
   const myTurn = () => S.phase === 'oyun' && S.turn === S.me && S.step === 'yaz';
-  const letters = () => [...G.up(clean(input.value, G.lang))];
+  const canType = () => S.phase === 'oyun' && player(S.me)?.playing && player(S.me).lives > 0;
+  const word = () => typed(input.value, G.lang);
   function drawSlot() {
-    const l = letters(), me = player(S.me);
+    const l = [...G.up(word())], me = player(S.me);
     tiles.replaceChildren(...(l.length ? l.map(c => h('span', { class: `tile c${me?.color ?? 2}` }, c))
       : [h('span', { class: 'hint' }, hint())]));
+    const all = l.length && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    slot.classList.toggle('picked', !!all);
+    slot.classList.toggle('off', linked && myTurn() && l.length > 0 && word()[0] !== S.need.ch);
     const s = Math.min(1, (slot.clientWidth - 16) / Math.max(1, tiles.scrollWidth));
     tiles.style.transform = `scale(${s})`;
   }
@@ -451,20 +480,63 @@ function chainGame(G) {
     if (!me?.playing) return 'Bu oyunu izliyorsun, sonrakine girersin';
     if (me.lives <= 0) return 'Elendin';
     if (!myTurn()) return `${player(S.turn)?.name || 'Diğer oyuncu'} yazıyor`;
+    if (!fine && document.activeElement !== input) return 'Yazmak için ekrana dokun';
     return linked ? `${G.up(S.need.ch)} ile başlayan bir kelime` : `${G.up(S.chain.at(-1).w)} ile bağlantılı bir kelime`;
   }
+
+  /* Klavye hep yazı kutusuna gitsin: sekme açıkken tıklamadan, nereye tıklanırsa tıklansın. */
+  const grab = () => {
+    if (!canType()) return;
+    input.focus({ preventScroll: true });
+    if (input.selectionStart !== 0 || input.selectionEnd === 0) toEnd();
+  };
+  const toEnd = () => { const n = input.value.length; input.setSelectionRange(n, n); };
+  const onKey = e => {
+    if (e.target === input || e.ctrlKey || e.metaKey || e.altKey || !canType()) return;
+    const letter = e.key.length === 1 && typed(e.key, G.lang);
+    if (e.key === 'Enter' && e.target.closest?.('button')) return;
+    if (!letter && !['Backspace', 'Enter', 'Dead', 'Process', 'Unidentified'].includes(e.key)) return;
+    grab(); // tuşun kendisi de odaklanan kutuya yazılır
+    if (e.key === 'Enter') { e.preventDefault(); send(); }
+  };
+  const onClick = e => { if (!e.target.closest?.('.asks,.end,.vote')) grab(); };
+  const onBack = () => { if (!document.hidden) { if (fine) grab(); drawSlot(); } };
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('click', onClick);
+  document.addEventListener('visibilitychange', onBack);
+  addEventListener('focus', onBack);
+  input.addEventListener('focus', drawSlot);
+  input.addEventListener('blur', () => {
+    drawSlot();
+    if (fine) setTimeout(() => { if (document.hasFocus() && document.activeElement === document.body) grab(); }, 0);
+  });
+  input.addEventListener('click', () => { toEnd(); drawSlot(); });
+  input.addEventListener('keyup', drawSlot);
+
+  // Telefon klavyesi kelimeyi kendi içinde tutar (composition); temizlerken onu da bıraktır.
+  let composing = false;
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; tidy(); });
+  const tidy = () => { const w = word(); if (!composing && typed(input.value, G.lang).length !== input.value.length) input.value = w; };
+  const wipe = () => {
+    input.value = '';
+    if (composing && document.activeElement === input) { composing = false; input.blur(); input.focus({ preventScroll: true }); }
+  };
+
   let sent = 0, later;
-  input.addEventListener('input', () => {
+  input.addEventListener('input', e => {
+    if (!e.isComposing) tidy();
     drawSlot();
     if (!myTurn()) return;
-    G.ghost(clean(input.value, G.lang));
+    G.ghost(word());
     clearTimeout(later);
-    const go = () => { sent = Date.now(); const s = input.value.slice(0, 45); role === 'host' ? typing(host, 'ev', s) : guest?.ch?.send({ t: 'yaz', s }); };
+    const go = () => { sent = Date.now(); const s = word(); role === 'host' ? typing(host, 'ev', s) : guest?.ch?.send({ t: 'yaz', s }); };
     Date.now() - sent > 120 ? go() : later = setTimeout(go, 120);
   });
   function send() {
+    if (!canType()) return;
     if (!myTurn()) return G.say('Sıra sende değil', true);
-    if (input.value.trim()) act({ t: 'kelime', w: input.value });
+    if (word()) act({ t: 'kelime', w: word() });
   }
   G.ghost = s => {
     let l = [...G.up(s)];
@@ -472,8 +544,12 @@ function chainGame(G) {
     if (!l.length && linked) l = [G.up(S.need.ch), ''];
     G.board.ghost(S.phase === 'oyun' ? l : []);
   };
-  G.wrong = () => { input.select(); };
-  G.destroy = () => { G.board.destroy(); clearTimeout(later); };
+  G.wrong = () => { input.focus({ preventScroll: true }); input.select(); drawSlot(); };
+  G.destroy = () => {
+    G.board.destroy(); clearTimeout(later);
+    document.removeEventListener('keydown', onKey, true); document.removeEventListener('click', onClick);
+    document.removeEventListener('visibilitychange', onBack); removeEventListener('focus', onBack);
+  };
   G.draw = old => {
     const first = S.count + 1 - S.chain.length;
     if (old?.phase !== 'oyun' && S.phase === 'oyun' && G.used) { // yeni oyun: tahtayı temizle
@@ -486,24 +562,24 @@ function chainGame(G) {
       return o;
     }), first, !!old && old.count !== S.count && old.phase === S.phase);
     const l = S.last;
-    if (l?.k === 'kelime' && l.id === S.me && old?.last?.n !== l.n) input.value = '';
-    if (S.turn !== old?.turn && S.turn !== S.me && l?.k === 'can' && l.id === S.me) input.value = '';
+    if (['kelime', 'can'].includes(l?.k) && l.id === S.me && old && old.last?.n !== l.n) wipe();
     G.info.textContent = `${S.count} kelime`;
     if (S.step === 'oyla' && S.phase === 'oyun') {
       const w = S.pending, prev = S.chain.at(-1).w, can = S.turn !== S.me && player(S.me)?.playing;
-      vote.replaceChildren(...[G.secs, h('p', {}, h('b', {}, G.up(prev)), ' ile ', h('b', {}, G.up(w)), S.turn === S.me ? ' oylanıyor' : ' bağlantılı mı?'),
+      vote.replaceChildren(...[G.secs, h('p', {}, ...(S.unknown ? [h('b', {}, G.up(w)), S.turn === S.me ? ' sözlükte yok, oylanıyor' : ' sözlükte yok, sayılsın mı?']
+        : [h('b', {}, G.up(prev)), ' ile ', h('b', {}, G.up(w)), S.turn === S.me ? ' oylanıyor' : ' bağlantılı mı?'])),
         can && h('button', { class: 'btn', disabled: S.myVote != null, onclick: () => act({ t: 'oy', v: true }) }, S.myVote === true ? 'Olur dedin' : 'Olur'),
         can && h('button', { class: 'btn', disabled: S.myVote != null, onclick: () => act({ t: 'oy', v: false }) }, S.myVote === false ? 'Olmaz dedin' : 'Olmaz')].filter(Boolean));
-      if (!rackIn.contains(vote)) rackIn.replaceChildren(vote);
+      vote.hidden = false; form.classList.add('under');
       G.board.ghost([...G.up(w)]);
     } else {
-      if (!rackIn.contains(form)) { form.prepend(G.secs); rackIn.replaceChildren(form); if (matchMedia('(pointer:fine)').matches) input.focus(); }
-      G.ghost(myTurn() ? clean(input.value, G.lang) : '');
+      if (!vote.hidden) { form.prepend(G.secs); vote.hidden = true; form.classList.remove('under'); if (fine) grab(); }
+      G.ghost(myTurn() ? word() : '');
     }
     drawSlot();
-    if (myTurn() && !(old?.turn === S.me && old?.step === 'yaz' && old?.phase === 'oyun')) { sound.play('sira'); input.focus(); }
+    if (myTurn() && !(old?.turn === S.me && old?.step === 'yaz' && old?.phase === 'oyun')) { sound.play('sira'); grab(); drawSlot(); }
   };
-  if (matchMedia('(pointer:fine)').matches) input.focus();
+  if (fine) queueMicrotask(grab);
 }
 
 /* grupla */
@@ -583,7 +659,7 @@ function wheelGame(G) {
     if (e.key === 'Enter') { if (e.target.closest?.('.top,.asks')) return; e.preventDefault(); return send(); }
     if (e.key === 'Backspace') { e.preventDefault(); picks.pop(); return paint(); }
     if (e.key.length !== 1) return;
-    const c = clean(e.key, G.lang); if (!c) return;
+    const c = typed(e.key, G.lang); if (!c) return;
     const i = S.letters.findIndex((l, k) => l === c && !picks.includes(k));
     if (i >= 0) { picks.push(i); sound.play('tas'); paint(); }
   };

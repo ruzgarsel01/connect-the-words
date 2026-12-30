@@ -6,12 +6,12 @@ Arkadaşlarla tarayıcıdan oynanan kelime oyunu. Kurulum yok: oyun oyuncuların
 
 ## Oyunlar
 
-- **Son harften zincir:** kelimen öncekinin son harfiyle başlar. Süreyi kaçıran can kaybeder. Her 10 kelimede süre 1 saniye kısalır (en az 8).
-- **Çağrışım zinciri:** önceki kelimeyle bağlantılı bir şey yazarsın, diğerleri oylar.
-- **16 kelimeyi grupla:** ortak noktası olan dörtlüleri bulma yarışı, 3 bulmaca.
-- **Harfleri birleştir:** 7 harften kelime çıkarma, 3 tur. Kelimenin puanını ilk bulan alır.
+- **Kelime zinciri:** kelimen öncekinin son harfiyle başlar. Süreyi kaçıran can kaybeder. Her 10 kelimede süre 1 saniye kısalır (en az 8).
+- **Çağrışım:** önceki kelimeyle bağlantılı bir şey yazarsın, diğerleri oylar.
+- **Dörtlü gruplar:** 16 kelimeden ortak noktası olan dörtlüleri bulma yarışı, 3 bulmaca.
+- **Harf çemberi:** 7 harften kelime çıkarma, 3 tur. Kelimenin puanını ilk bulan alır.
 
-Hepsi İngilizce veya Türkçe oynanır. Sözlüklerde argo ve küfür de var. 1-8 kişi.
+Hepsi İngilizce veya Türkçe oynanır. Sözlüklerde argo ve küfür de var. Türkçede ek almış biçimler kuralla tanınır. Sözlükte olmayan kelime ikinci kez gönderilirse oylanır, kabul edilirse oda sahibinin tarayıcısında kalıcı olur. 1-8 kişi.
 
 ## Oda ve şifreleme
 
@@ -45,4 +45,4 @@ Hepsi İngilizce veya Türkçe oynanır. Sözlüklerde argo ve küfür de var. 1
 ## Kullanılanlar
 
 [PeerJS](https://peerjs.com) (MIT), [hash-wasm](https://github.com/Daninet/hash-wasm) (MIT), Signika yazı tipi (OFL).
-Kelime listeleri: [dwyl/english-words](https://github.com/dwyl/english-words), [word-list](https://github.com/sindresorhus/word-list), [turkish-word-list](https://github.com/mertemin/turkish-word-list), [Turkce-Kelime-Listesi](https://github.com/CanNuhlar/Turkce-Kelime-Listesi), an-array-of-turkish-words, [FrequencyWords](https://github.com/hermitdave/FrequencyWords).
+Kelime listeleri: [dwyl/english-words](https://github.com/dwyl/english-words), [word-list](https://github.com/sindresorhus/word-list), [turkish-word-list](https://github.com/mertemin/turkish-word-list), [Turkce-Kelime-Listesi](https://github.com/CanNuhlar/Turkce-Kelime-Listesi), an-array-of-turkish-words, [zemberek-nlp](https://github.com/ahmetaa/zemberek-nlp), [hunspell-tr](https://github.com/tdd-ai/hunspell-tr), ENABLE, [SCOWL](https://github.com/en-wl/wordlist), [FrequencyWords](https://github.com/hermitdave/FrequencyWords).
