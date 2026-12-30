@@ -2,7 +2,7 @@
 //  1. Doğrudan: WebRTC. Tarayıcıları PeerJS'in tanıştırma sunucusu tanıştırır.
 //  2. Yedek: ağ doğrudan bağlantıya izin vermezse (mobil internet, okul ağı) herkese açık
 //     MQTT sunucuları üzerinden. Sunucu yalnızca şifreli paket görür.
-import { startHandshake, finishHandshake, randomHex } from './crypto.js';
+import { startHandshake, finishHandshake, randomHex } from './crypto.js?v=2';
 
 const q = new URLSearchParams(location.search);
 const TEST = ['localhost', '127.0.0.1'].includes(location.hostname) && q.has('yerel');

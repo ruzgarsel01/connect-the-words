@@ -1,8 +1,8 @@
-import { newSecret, prettySecret, readSecret, roomKeys, randomHex } from './crypto.js';
-import { hostRoom, joinRoom } from './net.js';
-import { loadDict, clean, typed, upper } from './dict.js';
-import { Game } from './engine.js';
-import { h, svg, icon, ICONS, toast, sound, ChainBoard } from './ui.js';
+import { newSecret, prettySecret, readSecret, roomKeys, randomHex } from './crypto.js?v=2';
+import { hostRoom, joinRoom } from './net.js?v=2';
+import { loadDict, clean, typed, upper } from './dict.js?v=2';
+import { Game } from './engine.js?v=2';
+import { h, svg, icon, ICONS, toast, sound, ChainBoard } from './ui.js?v=2';
 
 const app = document.getElementById('app');
 const MODES = {

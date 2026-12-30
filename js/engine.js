@@ -1,6 +1,6 @@
 // Oyunun hakemi. Yalnızca oda sahibinin tarayıcısında çalışır; tarayıcıya özel hiçbir şey kullanmaz.
-import { clean } from './dict.js';
-import { GROUPS } from './groups.js';
+import { clean } from './dict.js?v=2';
+import { GROUPS } from './groups.js?v=2';
 
 export const MAX_PLAYERS = 8;
 export const MODES = ['zincir', 'cagrisim', 'grupla', 'cember'];
